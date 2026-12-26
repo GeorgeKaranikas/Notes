@@ -73,3 +73,68 @@ curl -X POST http://somerailsapp/?_method=PUT --data 'somedata'
   --data '{"a":"z"}'
 ```
 
+
+
+# Sinatra
+
+
+## ActiveRecord find_by methods
+
+- ActiveRecord dynamicall translates find_by_parameter to find_by method, depending on the model of the table provided programmaticaly.
+
+- find_by returns the first matching record if one exists.
+
+- ActiveRecord::Base.find_by_{table_column_name}() uses an Mysql query which is case **insensitive** ,meaning that Admin could be evaled as admin.
+
+- Mysql also ignores trailing spaces
+
+```ruby
+...
+ActiveRecord::Base.configurations[db] = {
+    ...
+    :adapter => "mysql2",
+    ...
+}
+
+class User < ActiveRecord::Base
+    ActiveRecord::Base.establish_connection "db"
+end
+
+# create the table, but also ActiveRecord enumerates the structure of the table
+# so find_by can be created accordingly
+configure{
+ActiveRecord::Base.establish_connection 'db'
+unless ActiveRecord::Base.connection.table_exists?("users")
+	ActiveRecord::Migration.class_eval |do|
+		create_table "users" do |t|
+			t.string :username
+			t.string :password
+		end
+	end
+end
+}
+
+# case insensitive search, as it is handled by mysql
+@user = User.find_by_username('input')
+...
+# a later check , programmaticaly checks the user name
+get '/signup/submit' do
+    ...
+    users= Users.all
+    if users.select{|x| x.username === params[:username] }.size > 0
+    erb :signup
+    # or (safer but still vulnerable to trailing spaces) 
+    #if users.select{|x| x.username.casecmp(params[:username]) == 0}.size > 0
+    #erb :signup
+...
+```
+
+# URI.open(target)
+
+- `open-uri` 's  URI.open() method could execute shell commands in ruby versions before 3.3
+- if target begins with a pipe symbol `|`, the variable is treates as shell command.
+
+```ruby
+URI.open(target).read
+# taget = "|id"
+```

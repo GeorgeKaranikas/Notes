@@ -1,5 +1,42 @@
 # Gotchas
 
+### parse_url() -> file_get_contents() to LFI/LFR
+
+- parse_url() has a strange behaviour when [parsing urls](https://blog.theo.com.tw/Research/PHP-The-issue-between-parse-url-and-real-path/)
+
+- If backslashes are passed instead forward ones in the scheme part, srange behaviour araises.
+
+```php
+<?php
+$url1  = "http://localhost:1234/../../../../etc/passwd";
+$url2  = "http:\\localhost/../../../../../etc/passwd";
+
+var_dump(parse_url($url1));
+var_dump(parse_url($url2));
+?>
+//
+//array(4) {
+//  ["scheme"]=>
+//  string(4) "http"
+//  ["host"]=>
+//  string(9) "localhost"
+//  ["port"]=>
+//  int(1234)
+//  ["path"]=>
+//  string(23) "/../../../../etc/passwd"
+//}
+//array(2) {
+//  ["scheme"]=>
+//  string(4) "http"
+//  ["path"]=>
+//  string(36) "\localhost/../../../../../etc/passwd"
+//}
+```
+
+- hostname disappeard meaning if this is passed to file_get_contents(), a local file is read.
+
+- Similar behaviours also [could be exploited](https://deltaclock.gitbook.io/ctf-writeups/securinets-ctf-quals-2021-mixed#arbitrary-file-read)
+
 ### in_array()
 
 - [in_array](https://www.php.net/manual/en/function.in-array.php) function searches if the first parameter exists in the array(second parameter).
@@ -156,6 +193,66 @@ if (
 - so the range from . (46) to underscore (95) remains in the token.
 
 
-# parse_str($url)
+# preg_match() - string limit
 
-- 
+- preg_match is sometimes used as a filter in web apps.
+
+- User input is checked against an array of blacklisted words and if found , the function returns 1, else is 0.
+
+- However, there is another posibillity that preg_match returns a `false` value if it fails while executing.(because fof an error) 
+
+- As per the [docs](), when the pcre.backtrack_limit or pcre.recursion_limit is reached, which happens when a long string is provided , the function returns Boolean false.
+
+- Also the `u` modifier at the end of the regex requires valid utf-8 characters.
+
+- A loose comparison might lead to bugs
+
+```php
+function is_lfi_safe(string $path): bool
+{
+    if(preg_match('/(\.\.\/)+/u', $path ))
+    { 
+        return false;
+    }
+    return true;
+}
+```
+
+# preg_match - uncaught new lines
+
+- Bugs can also be found in regular expressions testing for simple characters.
+
+- The bug lies in the way the regex delimits the start with a `^`.
+
+```php
+$ str_input ="nnnnnnn
+aaaaaa";
+echo preg_match("/^.*a/",$myinput);
+//0  
+echo preg_match("/^.*a.*$/",$myinput); 
+//0
+```
+
+
+
+
+# ldap_bind
+
+- php uses standard lib methods like [ldap_bind](https://www.php.net/manual/en/function.ldap-bind.php) to connect and manage ldap connections
+
+- ldap_bind accepts second and a third parameter as username and password respectively, where they default to null.
+
+- If the attacker can bypass the creation of the vars passed to this function, he might bypass authentication with a null session
+
+```php
+<?php
+if ($ld)
+    if(isset($_POST['username'])){
+        $user = "uid=".$_POST['username']."ou=people,dc=pentesterlab,dc=com";
+    }
+    $lb = ldap_bind($ld , $user, $_POST["password"])
+?>
+```
+
+- Could be bypassed if no url variables are set in the POST request.
+

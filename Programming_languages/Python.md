@@ -88,7 +88,9 @@ ip = '127.1'
 
 ## re.match vs re.search
 
-- re.match only sanitizes the first line
+- re.match only sanitizes the first line and looking for a prefix like `prefixmatch()`
+    - using a first parameter of `r"\.\."` and not `r"^\.\."` doesnt alter this behaviour
+    - match() is looking for a prefix based on the regex.
 - everything after a `\n` passes the re.match sanitization
 
 ```python
@@ -126,7 +128,7 @@ id = '/../var/www/test'
 
 - Returns a concatenation of path with paths.
 
-- If one of the *paths variable of os.path.join(path,/,*paths) is absolute path , the return value has this as a basedir and the previous paths are ignored, including the first variable path.
+- If one of the *paths variable of os.path.join(path,/,*paths) is **absolute path** , the return value has this as a basedir and the previous paths are ignored, including the first variable path.
 
 
 ```python
@@ -140,27 +142,33 @@ http://attacker.com
 ```
 
 ## pathlib.Path
+
 - Purepath.joinpath has a similar functionality
 
 ```python
+
 from pathlib import Path
+
 payload = "/etc/passwd"
 
 file = Path("/var/www/html").joinpath("files", payload)
 
 with open(file, "r") as f:
    print(f.read()) # print the “/etc/passwd” file content
+
+
 ```
 
 ## urllib.parse.urljoin
 
-- Similarly the urljoin can be used to concatenate a base url component with a relative one
+- Similarly to paths, the urljoin can be used to concatenate a base url component with a relative one
 
-- If the second parameter is an absolute url though, the output result is this parameter as is.Some absolute url are:
+- If the second parameter is an absolute url though, the output result is this parameter as is. Some absolute url are:
     - //url
     - scheme://url
 
 ```python
+
 >>> from urllib.parse import urljoin
 
 >>> urljoin('http://www.cwi.nl/%7Eguido/Python.html', 'FAQ.html')
@@ -168,7 +176,9 @@ with open(file, "r") as f:
 
 >>>urljoin('http://www.example.com/b',
             '//www.attacker.com/a')
-"http://www.attacker.com/a"
+
+# "http://www.attacker.com/a"
+
 ```
 
 ## urllib.parse.urlsplit vs urllib.request.urlretrieve
@@ -543,7 +553,7 @@ def send_file(
         data = None
     else:
         if file is None:
-            file = open(path, "rb")  # file is opened based on path, no matter the sie variable
+            file = open(path, "rb")  # file is opened based on path, no matter the size variable
         elif isinstance(file, io.BytesIO):
             size = file.getbuffer().nbytes
         elif isinstance(file, io.TextIOBase):
@@ -570,4 +580,27 @@ def send_file(
     - The caveat is that when the file is closed the fd is reused , so the same symlink file will point to another newlly opened file descriptor.
 -  If we had pointed a send_file() at `/proc/self/fd/3` with the correct timing, it could read the size of `/etc/passwd` with the content of `/proc/{pid}/environ`!
     - This basically means fuzz the app with requests pointing to the 'size' file we choose and the actual file we want to read (with file size 0), and in between throw file reads to the file descriptor(`/proc/self/fd/<num>`) to actually retrieve the contents.
+
+
+# str.format() vulnerability
+
+
+- In many programming languages, allowing an untrusted user to control a format sting is a vulnerability.
+
+- In python str.format you can access attributes and items of objects , with the `{}` syntax.
+
+```python
+def format_event(user_format, new_event):
+   return user_format.format(event=new_event)
+```
+
+- If user_format is attacker controllable and returned in some context, then an attacker can read arbitary values in the context of `new_event` (passed as context to the func) or even escape and access application wide globals.
+
+
+- So to exploit , one needs to begin with the Python object passed and work up the chain, maybe to reach internal app secrets or configuration.
+
+```python
+fmt_str = "{some_obj.__init__.__globals__[CONFIG][SECRET_KEY]}"
+fmt_str = "{some_function.__globals__.config}"
+```
 
